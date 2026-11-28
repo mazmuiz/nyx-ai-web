@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Groq AI — Dashboard</title>
+<style>
+  :root{
+    --bg:#070a0f;
+    --bg-2:#0c1119;
+    --panel:rgba(255,255,255,0.035);
+    --panel-strong:rgba(255,255,255,0.06);
+    --border:rgba(255,255,255,0.08);
+    --text:#eef3f8;
+    --muted:#8795a8;
+    --accent:#f55036;
+    --accent-2:#ff8a65;
+    --accent-glow:rgba(245,80,54,0.35);
+    --violet:#7c5cff;
+    --danger:#ff5d6c;
+    --warn:#ffb020;
+    --radius:18px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    background:var(--bg);color:var(--text);overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:'';position:fixed;inset:-30%;z-index:0;
+    background:
+      radial-gradient(circle at 15% 15%, rgba(245,80,54,0.16), transparent 42%),
+      radial-gradient(circle at 85% 20%, rgba(124,92,255,0.13), transparent 42%),
+      radial-gradient(circle at 50% 90%, rgba(255,138,101,0.1), transparent 50%);
+    filter:blur(50px);animation:drift 20s ease-in-out infinite alternate;
+  }
+  @keyframes drift{0%{transform:translate(0,0) scale(1);}100%{transform:translate(3%,-4%) scale(1.08);}}
+  .hidden{display:none !important;}
+
+  /* ================= LOGIN ================= */
+  #login-view{
+    position:fixed;inset:0;z-index:20;
+    display:flex;align-items:center;justify-content:center;padding:20px;
+    transition:opacity .5s ease, transform .5s ease;
+  }
+  #login-view.fade{opacity:0;pointer-events:none;transform:scale(1.04);}
+  .login-card{
+    width:100%;max-width:420px;
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:26px;padding:42px 36px;
+    backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);
+    box-shadow:0 30px 90px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.03) inset;
+    animation:rise .7s cubic-bezier(.2,.8,.2,1);position:relative;overflow:hidden;
+  }
+  .login-card::after{
+    content:'';position:absolute;top:-50%;left:-50%;width:200%;height:200%;
+    background:conic-gradient(from 0deg, transparent, rgba(245,80,54,0.14), transparent 30%);
+    animation:spin 8s linear infinite;pointer-events:none;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  @keyframes rise{from{opacity:0;transform:translateY(26px);}to{opacity:1;transform:none;}}
+  .brand{display:flex;align-items:center;gap:12px;margin-bottom:8px;position:relative;z-index:1;}
+  .logo{
+    width:44px;height:44px;border-radius:13px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    display:grid;place-items:center;box-shadow:0 8px 28px var(--accent-glow);
+  }
+  .logo svg{width:23px;height:23px;fill:#1a0a06;}
+  .brand h1{font-size:20px;font-weight:800;letter-spacing:-.5px;}
+  .sub{color:var(--muted);font-size:13.5px;line-height:1.5;margin:10px 0 26px;position:relative;z-index:1;}
+  .field{margin-bottom:16px;position:relative;z-index:1;}
+  .field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:7px;font-weight:600;letter-spacing:.2px;}
+  .field input{
+    width:100%;padding:13px 15px;background:rgba(0,0,0,0.28);
+    border:1px solid var(--border);border-radius:13px;color:var(--text);
+    font-size:14px;outline:none;transition:border-color .2s, box-shadow .2s, background .2s;
+  }
+  .field input:focus{
+    border-color:var(--accent);background:rgba(0,0,0,0.4);
+    box-shadow:0 0 0 4px rgba(245,80,54,0.15);
+  }
+  .field input::placeholder{color:#54606f;}
+  .btn-primary{
+    width:100%;padding:14px;margin-top:8px;border:none;border-radius:13px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    color:#1a0a06;font-size:14.5px;font-weight:800;cursor:pointer;
+    transition:transform .15s, box-shadow .2s, filter .2s;
+    box-shadow:0 12px 32px var(--accent-glow);position:relative;z-index:1;
+  }
+  .btn-primary:hover{filter:brightness(1.1);transform:translateY(-1px);}
+  .btn-primary:active{transform:scale(.99);}
+  .login-foot{text-align:center;margin-top:22px;font-size:12.5px;color:var(--muted);position:relative;z-index:1;}
+  .login-foot a{color:var(--accent-2);text-decoration:none;font-weight:600;}
+  .error{color:var(--danger);font-size:12.5px;margin-top:10px;display:none;position:relative;z-index:1;}
+
+  /* ================= APP SHELL ================= */
+  #app-view{
+    position:fixed;inset:0;z-index:5;display:flex;
+    opacity:0;pointer-events:none;transition:opacity .5s ease;
+  }
+  #app-view.active{opacity:1;pointer-events:auto;}
+
+  /* Sidebar */
+  .sidebar{
+    width:250px;flex-shrink:0;
+    background:rgba(10,14,20,0.72);
+    border-right:1px solid var(--border);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    display:flex;flex-direction:column;padding:20px 14px;
+    transition:transform .35s ease;
+  }
+  .sidebar .brand{padding:0 6px 18px;border-bottom:1px solid var(--border);margin-bottom:16px;}
+  .sidebar .brand h1{font-size:17px;}
+  .sidebar .logo{width:38px;height:38px;border-radius:11px;}
+  .sidebar .logo svg{width:20px;height:20px;}
+
+  .nav{display:flex;flex-direction:column;gap:4px;flex:1;}
+  .nav-item{
+    display:flex;align-items:center;gap:12px;
+    padding:11px 13px;border-radius:11px;cursor:pointer;
+    color:var(--muted);font-size:13.5px;font-weight:500;
+    transition:background .2s, color .2s;border:1px solid transparent;
+  }
+  .nav-item svg{width:18px;height:18px;fill:currentColor;flex-shrink:0;}
+  .nav-item:hover{background:var(--panel);color:var(--text);}
+  .nav-item.active{
+    background:linear-gradient(135deg,rgba(245,80,54,0.18),rgba(255,138,101,0.08));
+    color:var(--accent-2);border-color:rgba(245,80,54,0.25);
+  }
+  .sidebar-foot{border-top:1px solid var(--border);padding-top:14px;margin-top:14px;}
+  .user-box{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:12px;}
+  .avatar{
+    width:34px;height:34px;border-radius:50%;flex-shrink:0;
+    background:linear-gradient(135deg,var(--accent),var(--violet));
+    display:grid;place-items:center;font-size:13px;font-weight:800;color:#1a0a06;
+  }
+  .user-meta{flex:1;min-width:0;}
+  .user-meta .name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .user-meta .plan{font-size:11px;color:var(--accent-2);font-weight:700;letter-spacing:.3px;}
+  .logout-mini{
+    background:transparent;border:1px solid var(--border);color:var(--muted);
+    width:32px;height:32px;border-radius:9px;cursor:pointer;display:grid;place-items:center;
+    transition:background .2s,color .2s;
+  }
+  .logout-mini:hover{background:rgba(255,93,108,0.15);color:var(--danger);border-color:rgba(255,93,108,0.3);}
+  .logout-mini svg{width:15px;height:15px;fill:currentColor;}
+
+  /* Main area */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;}
+
+  /* Dashboard */
+  .dash-scroll{flex:1;overflow-y:auto;padding:28px 30px;}
+  .dash-scroll::-webkit-scrollbar{width:8px;}
+  .dash-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:4px;}
+  .dash-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:12px;}
+  .dash-head h2{font-size:24px;font-weight:800;letter-spacing:-.6px;}
+  .dash-head p{color:var(--muted);font-size:13.5px;margin-top:4px;}
+  .btn-new{
+    display:flex;align-items:center;gap:8px;
+    padding:11px 18px;border:none;border-radius:12px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    color:#1a0a06;font-weight:800;font-size:13.5px;cursor:pointer;
+    box-shadow:0 10px 28px var(--accent-glow);transition:transform .15s,filter .2s;
+  }
+  .btn-new:hover{transform:translateY(-1px);filter:brightness(1.08);}
+  .btn-new svg{width:16px;height:16px;fill:#1a0a06;}
+
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:24px;}
+  .stat{
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:var(--radius);padding:18px 20px;position:relative;overflow:hidden;
+    transition:transform .2s, border-color .2s;
+  }
+  .stat:hover{transform:translateY(-3px);border-color:rgba(245,80,54,0.3);}
+  .stat::before{
+    content:'';position:absolute;top:0;left:0;width:100%;height:3px;
+    background:linear-gradient(90deg,var(--accent),var(--accent-2));
+    opacity:.7;
+  }
+  .stat.violet::before{background:linear-gradient(90deg,var(--violet),#b39dff);}
+  .stat.warn::before{background:linear-gradient(90deg,var(--warn),#ffd06b);}
+  .stat .icon{
+    width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+    background:rgba(245,80,54,0.12);margin-bottom:12px;
+  }
+  .stat.violet .icon{background:rgba(124,92,255,0.14);}
+  .stat.warn .icon{background:rgba(255,176,32,0.14);}
+  .stat .icon svg{width:19px;height:19px;fill:var(--accent-2);}
+  .stat.violet .icon svg{fill:#b39dff;}
+  .stat.warn .icon svg{fill:var(--warn);}
+  .stat .val{font-size:26px;font-weight:800;letter-spacing:-.8px;}
+  .stat .lbl{font-size:12.5px;color:var(--muted);margin-top:2px;}
+
+  .dash-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;}
+  .card{
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:var(--radius);padding:20px;
+  }
+  .card h3{font-size:15px;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:9px;}
+  .card h3 svg{width:16px;height:16px;fill:var(--accent-2);}
+  .recent-item{
+    display:flex;align-items:center;gap:12px;padding:11px 10px;border-radius:11px;
+    cursor:pointer;transition:background .2s;
+  }
+  .recent-item:hover{background:var(--panel-strong);}
+  .recent-item .dot{width:8px;height:8px;border-radius:50%;background:var(--accent-2);flex-shrink:0;box-shadow:0 0 10px var(--accent-2);}
+  .recent-item .txt{flex:1;min-width:0;}
+  .recent-item .txt .t{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .recent-item .txt .d{font-size:11.5px;color:var(--muted);margin-top:2px;}
+  .recent-item .time{font-size:11.5px;color:var(--muted);flex-shrink:0;}
+
+  .usage-bar{margin-bottom:16px;}
+  .usage-bar .row{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:7px;}
+  .usage-bar .row span:first-child{color:var(--muted);}
+  .usage-bar .row span:last-child{font-weight:700;color:var(--accent-2);}
+  .track{height:8px;background:rgba(255,255,255,0.06);border-radius:6px;overflow:hidden;}
+  .fill{height:100%;border-radius:6px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .8s ease;}
+  .fill.violet{background:linear-gradient(90deg,var(--violet),#b39dff);}
+
+  /* Chat view */
+  .chat-view{flex:1;display:flex;flex-direction:column;min-height:0;}
+  .chat-scroll{flex:1;overflow-y:auto;padding:24px 0 8px;}
+  .chat-scroll::-webkit-scrollbar{width:8px;}
+  .chat-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:4px;}
+  .chat-inner{max-width:780px;margin:0 auto;padding:0 26px;}
+
+  .welcome{text-align:center;padding:50px 0 10px;animation:rise .6s ease;}
+  .welcome .big-logo{
+    width:70px;height:70px;border-radius:20px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    display:grid;place-items:center;margin:0 auto 22px;
+    box-shadow:0 18px 55px var(--accent-glow);
+  }
+  .welcome .big-logo svg{width:34px;height:34px;fill:#1a0a06;}
+  .welcome h2{font-size:26px;font-weight:800;letter-spacing:-.6px;margin-bottom:8px;}
+  .welcome p{color:var(--muted);font-size:14px;}
+
+  .suggestions{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:620px;margin:30px auto 0;}
+  .sugg{
+    text-align:left;background:var(--panel);border:1px solid var(--border);
+    border-radius:14px;padding:15px 17px;cursor:pointer;color:var(--text);
+    transition:background .2s, transform .15s, border-color .2s;
+  }
+  .sugg:hover{background:var(--panel-strong);border-color:rgba(245,80,54,0.35);transform:translateY(-2px);}
+  .sugg strong{display:block;font-size:13px;font-weight:700;margin-bottom:3px;}
+  .sugg span{color:var(--muted);font-size:12.5px;line-height:1.4;}
+
+  .msg{display:flex;gap:14px;padding:15px 0;animation:fadeIn .35s ease;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+  .msg-avatar{width:34px;height:34px;border-radius:10px;flex-shrink:0;display:grid;place-items:center;font-size:13px;font-weight:800;}
+  .msg.user .msg-avatar{background:rgba(255,255,255,0.08);color:var(--text);}
+  .msg.ai .msg-avatar{background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 6px 20px var(--accent-glow);}
+  .msg.ai .msg-avatar svg{width:18px;height:18px;fill:#1a0a06;}
+  .msg-body{flex:1;min-width:0;padding-top:4px;}
+  .msg-role{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:5px;}
+  .msg-text{font-size:14.5px;line-height:1.75;color:#dae4ee;white-space:pre-wrap;word-wrap:break-word;}
+  .typing{display:inline-flex;gap:4px;padding:4px 0;}
+  .typing span{width:7px;height:7px;border-radius:50%;background:var(--accent-2);animation:bounce 1.2s infinite;}
+  .typing span:nth-child(2){animation-delay:.15s;}
+  .typing span:nth-child(3){animation-delay:.3s;}
+  @keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.4;}30%{transform:translateY(-6px);opacity:1;}}
+
+  .composer-wrap{padding:12px 26px 22px;background:linear-gradient(to top, var(--bg) 55%, transparent);}
+  .composer{
+    max-width:780px;margin:0 auto;background:var(--panel);border:1px solid var(--border);
+    border-radius:20px;padding:10px 10px 10px 18px;display:flex;align-items:flex-end;gap:10px;
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    transition:border-color .2s, box-shadow .2s;box-shadow:0 12px 40px rgba(0,0,0,0.4);
+  }
+  .composer:focus-within{border-color:rgba(245,80,54,0.5);box-shadow:0 12px 40px rgba(0,0,0,0.4),0 0 0 4px rgba(245,80,54,0.1);}
+  .composer textarea{
+    flex:1;background:transparent;border:none;outline:none;color:var(--text);
+    font-size:14.5px;line-height:1.6;resize:none;max-height:180px;padding:8px 0;font-family:inherit;
+  }
+  .composer textarea::placeholder{color:#54606f;}
+  .send-btn{
+    width:42px;height:42px;flex-shrink:0;border:none;border-radius:13px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));cursor:pointer;
+    display:grid;place-items:center;transition:filter .2s,transform .15s,opacity .2s;
+    box-shadow:0 6px 18px var(--accent-glow);
+  }
+  .send-btn:hover{filter:brightness(1.1);}
+  .send-btn:active{transform:scale(.94);}
+  .send-btn:disabled{opacity:.4;cursor:not-allowed;filter:none;}
+  .send-btn svg{width:18px;height:18px;fill:#1a0a06;}
+  .composer-note{text-align:center;font-size:11.5px;color:#46505e;margin-top:10px;}
+
+  .chat-topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 26px;border-bottom:1px solid var(--border);
+    background:rgba(7,10,15,0.6);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  }
+  .chat-topbar h3{font-size:15px;font-weight:700;}
+  .chat-topbar .pill{
+    font-size:11px;font-weight:700;color:var(--accent-2);
+    background:rgba(245,80,54,0.14);border:1px solid rgba(245,80,54,0.3);
+    padding:4px 10px;border-radius:999px;letter-spacing:.3px;
+  }
+
+  .mobile-toggle{display:none;background:transparent;border:1px solid var(--border);color:var(--text);width:38px;height:38px;border-radius:10px;cursor:pointer;margin-right:12px;}
+  .mobile-toggle svg{width:18px;height:18px;fill:currentColor;}
+
+  @media (max-width:900px){
+    .dash-grid{grid-template-columns:1fr;}
+  }
+  @media (max-width:760px){
+    .sidebar{position:absolute;left:0;top:0;bottom:0;z-index:30;transform:translateX(-100%);box-shadow:20px 0 60px rgba(0,0,0,0.6);}
+    .sidebar.open{transform:translateX(0);}
+    .mobile-toggle{display:grid;place-items:center;}
+    .suggestions{grid-template-columns:1fr;}
+    .dash-scroll{padding:20px 16px;}
+    .chat-inner{padding:0 16px;}
+    .composer-wrap{padding:10px 12px 16px;}
+    .chat-topbar{padding:12px 16px;}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="login-view">
+  <div class="login-card">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-3.2c-1.9-.4-3.2-2-3.2-4.1 0-2.4 2-4.2 4.2-4.2s4.2 1.9 4.2 4.2c0 2.1-1.4 3.7-3.2 4.1v3.2h-2zm1-5.6c1 0 1.8-.8 1.8-1.8S13 7.3 12 7.3s-1.8.8-1.8 1.8.8 1.8 1.8 1.8z"/></svg>
+      </div>
+      <h1>Groq AI</h1>
+    </div>
+    <p class="sub">Masuk ke workspace AI gratis kamu. Tanpa top up.</p>
+    <form id="login-form">
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" placeholder="kamu@contoh.com" required autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" placeholder="••••••••" required autocomplete="current-password">
+      </div>
+      <button class="btn-primary" type="submit">Masuk</button>
+      <p class="error" id="login-error">Email atau password salah.</p>
+    </form>
+    <p class="login-foot">Belum punya akun? <a href="#" onclick="return false;">Daftar Gratis</a></p>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app-view">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-3.2c-1.9-.4-3.2-2-3.2-4.1 0-2.4 2-4.2 4.2-4.2s4.2 1.9 4.2 4.2c0 2.1-1.4 3.7-3.2 4.1v3.2h-2zm1-5.6c1 0 1.8-.8 1.8-1.8S13 7.3 12 7.3s-1.8.8-1.8 1.8.8 1.8 1.8 1.8z"/></svg>
+      </div>
+      <h1>Groq AI</h1>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-item active" data-view="dashboard">
+        <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+        Dashboard
+      </div>
+      <div class="nav-item" data-view="chat">
+        <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
+        Chat AI
+      </div>
+      <div class="nav-item" data-view="chat">
+        <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
+        Riwayat
+      </div>
+      <div class="nav-item" data-view="dashboard">
+        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        Pengaturan
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="user-box">
+        <div class="avatar" id="user-avatar">U</div>
+        <div class="user-meta">
+          <div class="name" id="user-email">user</div>
+          <div class="plan">FREE TIER</div>
+        </div>
+        <button class="logout-mini" id="logout-btn" title="Keluar">
+          <svg viewBox="0 0 24 24"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- Dashboard -->
+    <div id="view-dashboard" class="dash-scroll">
+      <div class="dash-head">
+        <div style="display:flex;align-items:center;">
+          <button class="mobile-toggle" id="mobile-toggle-1">
+            <svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+          </button>
+          <div>
+            <h2>Dashboard</h2>
+            <p>Selamat datang kembali. Ini ringkasan aktivitas kamu.</p>
+          </div>
+        </div>
+        <button class="btn-new" id="new-chat-btn">
+          <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+          Chat Baru
+        </button>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="icon"><svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg></div>
+          <div class="val" id="stat-chats">0</div>
+          <div class="lbl">Total Percakapan</div>
+        </div>
+        <div class="stat violet">
+          <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg></div>
+          <div class="val" id="stat-tokens">0</div>
+          <div class="lbl">Token Terpakai</div>
+        </div>
+        <div class="stat warn">
+          <div class="icon"><svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg></div>
+          <div class="val" id="stat-days">0</div>
+          <div class="lbl">Hari Aktif</div>
+        </div>
+        <div class="stat">
+          <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg></div>
+          <div class="val">FREE</div>
+          <div class="lbl">Paket Aktif</div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <div class="card">
+          <h3><svg viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>Percakapan Terbaru</h3>
+          <div class="recent-item" onclick="openChat()">
+            <div class="dot"></div>
+            <div class="txt"><div class="t">Mulai percakapan baru</div><div class="d">Chat AI · siap</div></div>
+            <div class="time">sekarang</div>
+          </div>
+          <div class="recent-item" onclick="openChat()">
+            <div class="dot"></div>
+            <div class="txt"><div class="t">Tanya soal coding</div><div class="d">Coding · siap</div></div>
+            <div class="time">sekarang</div>
+          </div>
+          <div class="recent-item" onclick="openChat()">
+            <div class="dot"></div>
+            <div class="txt"><div class="t">Bantu tulis sesuatu</div><div class="d">Writing · siap</div></div>
+            <div class="time">sekarang</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3><svg viewBox="0 0 24 24"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg>Kuota Gratis Groq</h3>
+          <div class="usage-bar">
+            <div class="row"><span>Request hari ini</span><span id="req-count">0 / 1000</span></div>
+            <div class="track"><div class="fill" id="req-fill" style="width:0%"></div></div>
+          </div>
+          <div class="usage-bar">
+            <div class="row"><span>Token hari ini</span><span id="tok-count">0 / 200K</span></div>
+            <div class="track"><div class="fill violet" id="tok-fill" style="width:0%"></div></div>
+          </div>
+          <p style="font-size:12px;color:var(--muted);margin-top:8px;">Limit Groq free tier: 30 req/menit, 1.000 req/hari, 200K token/hari.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat -->
+    <div id="view-chat" class="chat-view hidden">
+      <div class="chat-topbar">
+        <div style="display:flex;align-items:center;">
+          <button class="mobile-toggle" id="mobile-toggle-2">
+            <svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+          </button>
+          <h3>Chat AI</h3>
+        </div>
+        <span class="pill" id="model-pill">FREE · LLAMA 3.3 70B</span>
+      </div>
+
+      <div class="chat-scroll" id="chat-scroll">
+        <div class="chat-inner" id="chat-inner">
+          <div class="welcome" id="welcome">
+            <div class="big-logo">
+              <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-3.2c-1.9-.4-3.2-2-3.2-4.1 0-2.4 2-4.2 4.2-4.2s4.2 1.9 4.2 4.2c0 2.1-1.4 3.7-3.2 4.1v3.2h-2zm1-5.6c1 0 1.8-.8 1.8-1.8S13 7.3 12 7.3s-1.8.8-1.8 1.8.8 1.8 1.8 1.8z"/></svg>
+            </div>
+            <h2>Halo, saya Groq AI</h2>
+            <p>Gratis, cepat, siap bantu — apa pun yang kamu butuhkan.</p>
+            <div class="suggestions">
+              <button class="sugg" data-prompt="Jelaskan konsep machine learning dengan analogi sederhana."><strong>Pahami konsep</strong><span>Machine learning dengan analogi sederhana</span></button>
+              <button class="sugg" data-prompt="Buatkan fungsi Python untuk mengurutkan list tanpa built-in sort."><strong>Tulis kode</strong><span>Fungsi Python pengurutan manual</span></button>
+              <button class="sugg" data-prompt="Bantu saya menyusun rencana belajar coding 30 hari."><strong>Rencana belajar</strong><span>Roadmap belajar coding 30 hari</span></button>
+              <button class="sugg" data-prompt="Ringkas artikel tentang eksplorasi antariksa dalam 5 poin."><strong>Ringkas</strong><span>Eksplorasi antariksa jadi 5 poin</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer">
+          <textarea id="input" rows="1" placeholder="Tanya apa saja..."></textarea>
+          <button class="send-btn" id="send-btn" disabled aria-label="Kirim">
+            <svg viewBox="0 0 24 24"><path d="M3.4 20.4l17.45-7.48c.81-.35.81-1.49 0-1.84L3.4 3.6c-.66-.29-1.39.2-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></svg>
+          </button>
+        </div>
+        <p class="composer-note">Groq AI dapat membuat kesalahan. Periksa informasi penting.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   KONFIGURASI — TIDAK ADA API KEY DI SINI
+   Key disimpan aman di environment variable Vercel.
+   ============================================================ */
+const CONFIG = {
+  apiUrl: '/api/chat',
+  model: 'llama-3.3-70b-versatile'
+};
+
+/* ---------- Login ---------- */
+const loginView = document.getElementById('login-view');
+const appView = document.getElementById('app-view');
+const loginForm = document.getElementById('login-form');
+const loginError = document.getElementById('login-error');
+
+loginForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const email = document.getElementById('email').value.trim();
+  const pass = document.getElementById('password').value;
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!validEmail || pass.length < 6) {
+    loginError.style.display = 'block';
+    return;
+  }
+  loginError.style.display = 'none';
+  sessionStorage.setItem('groq_email', email);
+  enterApp(email);
+});
+
+function enterApp(email) {
+  document.getElementById('user-email').textContent = email;
+  document.getElementById('user-avatar').textContent = email.charAt(0).toUpperCase();
+  loginView.classList.add('fade');
+  setTimeout(() => {
+    loginView.classList.add('hidden');
+    appView.classList.add('active');
+  }, 400);
+  initStats();
+}
+
+const saved = sessionStorage.getItem('groq_email');
+if (saved) enterApp(saved);
+
+/* ---------- Logout ---------- */
+document.getElementById('logout-btn').addEventListener('click', () => {
+  sessionStorage.removeItem('groq_email');
+  appView.classList.remove('active');
+  setTimeout(() => {
+    loginView.classList.remove('hidden');
+    loginView.classList.remove('fade');
+    loginForm.reset();
+  }, 300);
+});
+
+/* ---------- Stats ---------- */
+function initStats(){
+  const today = new Date().toDateString();
+  let usage = JSON.parse(localStorage.getItem('groq_usage') || '{}');
+  if (usage.date !== today){
+    usage = { date: today, requests: 0, tokens: 0, chats: usage.chats || 0, firstDay: usage.firstDay || today };
+    localStorage.setItem('groq_usage', JSON.stringify(usage));
+  }
+  updateStatsUI(usage);
+}
+
+function updateStatsUI(usage){
+  document.getElementById('stat-chats').textContent = usage.chats || 0;
+  document.getElementById('stat-tokens').textContent = formatNum(usage.tokens || 0);
+  const first = new Date(usage.firstDay || new Date());
+  const days = Math.max(1, Math.floor((Date.now() - first.getTime()) / 86400000) + 1);
+  document.getElementById('stat-days').textContent = days;
+
+  document.getElementById('req-count').textContent = (usage.requests || 0) + ' / 1000';
+  document.getElementById('tok-count').textContent = formatNum(usage.tokens || 0) + ' / 200K';
+  document.getElementById('req-fill').style.width = Math.min(100, (usage.requests || 0) / 10) + '%';
+  document.getElementById('tok-fill').style.width = Math.min(100, (usage.tokens || 0) / 2000) + '%';
+}
+
+function bumpUsage(reqs, toks){
+  let usage = JSON.parse(localStorage.getItem('groq_usage') || '{}');
+  usage.requests = (usage.requests || 0) + reqs;
+  usage.tokens = (usage.tokens || 0) + toks;
+  usage.chats = (usage.chats || 0) + reqs;
+  localStorage.setItem('groq_usage', JSON.stringify(usage));
+  updateStatsUI(usage);
+}
+
+function formatNum(n){
+  if (n >= 1000) return (n/1000).toFixed(1).replace(/\.0$/,'') + 'K';
+  return String(n);
+}
+
+/* ---------- View switching ---------- */
+const viewDash = document.getElementById('view-dashboard');
+const viewChat = document.getElementById('view-chat');
+
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    item.classList.add('active');
+    if (item.dataset.view === 'chat') showChat(); else showDashboard();
+    closeSidebar();
+  });
+});
+
+function showDashboard(){ viewChat.classList.add('hidden'); viewDash.classList.remove('hidden'); }
+function showChat(){ viewDash.classList.add('hidden'); viewChat.classList.remove('hidden'); }
+
+document.getElementById('new-chat-btn').addEventListener('click', () => {
+  document.querySelector('.nav-item[data-view="chat"]').classList.add('active');
+  document.querySelector('.nav-item[data-view="dashboard"]').classList.remove('active');
+  showChat();
+});
+
+function openChat(){
+  showChat();
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.querySelector('.nav-item[data-view="chat"]').classList.add('active');
+}
+
+/* ---------- Sidebar mobile ---------- */
+const sidebar = document.getElementById('sidebar');
+function closeSidebar(){ sidebar.classList.remove('open'); }
+document.getElementById('mobile-toggle-1').addEventListener('click', () => sidebar.classList.toggle('open'));
+document.getElementById('mobile-toggle-2').addEventListener('click', () => sidebar.classList.toggle('open'));
+
+/* ---------- Chat ---------- */
+const chatScroll = document.getElementById('chat-scroll');
+const chatInner = document.getElementById('chat-inner');
+const welcome = document.getElementById('welcome');
+const input = document.getElementById('input');
+const sendBtn = document.getElementById('send-btn');
+let history = [];
+
+input.addEventListener('input', () => {
+  sendBtn.disabled = input.value.trim().length === 0;
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 180) + 'px';
+});
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (!sendBtn.disabled) sendMessage();
+  }
+});
+sendBtn.addEventListener('click', sendMessage);
+
+document.querySelectorAll('.sugg').forEach(btn => {
+  btn.addEventListener('click', () => {
+    input.value = btn.dataset.prompt;
+    input.dispatchEvent(new Event('input'));
+    sendMessage();
+  });
+});
+
+function appendMessage(role, content){
+  if (welcome) welcome.remove();
+  const msg = document.createElement('div');
+  msg.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
+  const avatar = document.createElement('div');
+  avatar.className = 'msg-avatar';
+  if (role === 'user'){
+    avatar.textContent = (sessionStorage.getItem('groq_email') || 'U').charAt(0).toUpperCase();
+  } else {
+    avatar.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-3.2c-1.9-.4-3.2-2-3.2-4.1 0-2.4 2-4.2 4.2-4.2s4.2 1.9 4.2 4.2c0 2.1-1.4 3.7-3.2 4.1v3.2h-2zm1-5.6c1 0 1.8-.8 1.8-1.8S13 7.3 12 7.3s-1.8.8-1.8 1.8.8 1.8 1.8 1.8z"/></svg>';
+  }
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+  const roleLabel = document.createElement('div');
+  roleLabel.className = 'msg-role';
+  roleLabel.textContent = role === 'user' ? 'Kamu' : 'Groq AI';
+  const text = document.createElement('div');
+  text.className = 'msg-text';
+  text.textContent = content;
+  body.appendChild(roleLabel);
+  body.appendChild(text);
+  msg.appendChild(avatar);
+  msg.appendChild(body);
+  chatInner.appendChild(msg);
+  chatScroll.scrollTop = chatScroll.scrollHeight;
+  return text;
+}
+
+function showTyping(){
+  const msg = document.createElement('div');
+  msg.className = 'msg ai';
+  msg.id = 'typing-msg';
+  const avatar = document.createElement('div');
+  avatar.className = 'msg-avatar';
+  avatar.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-3.2c-1.9-.4-3.2-2-3.2-4.1 0-2.4 2-4.2 4.2-4.2s4.2 1.9 4.2 4.2c0 2.1-1.4 3.7-3.2 4.1v3.2h-2zm1-5.6c1 0 1.8-.8 1.8-1.8S13 7.3 12 7.3s-1.8.8-1.8 1.8.8 1.8 1.8 1.8z"/></svg>';
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+  body.innerHTML = '<div class="msg-role">Groq AI</div><div class="typing"><span></span><span></span><span></span></div>';
+  msg.appendChild(avatar);
+  msg.appendChild(body);
+  chatInner.appendChild(msg);
+  chatScroll.scrollTop = chatScroll.scrollHeight;
+}
+function removeTyping(){
+  const t = document.getElementById('typing-msg');
+  if (t) t.remove();
+}
+
+async function sendMessage(){
+  const text = input.value.trim();
+  if (!text) return;
+  appendMessage('user', text);
+  history.push({ role: 'user', content: text });
+  input.value = '';
+  input.style.height = 'auto';
+  sendBtn.disabled = true;
+  showTyping();
+  try {
+    const reply = await callGroq(history);
+    removeTyping();
+    appendMessage('assistant', reply);
+    history.push({ role: 'assistant', content: reply });
+    bumpUsage(1, Math.ceil((text.length + reply.length) / 4));
+  } catch (err){
+    removeTyping();
+    appendMessage('assistant', 'Gagal menghubungi Groq: ' + err.message);
+  }
+}
+
+async function callGroq(messages){
+  const res = await fetch(CONFIG.apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: CONFIG.model, messages, temperature: 0.7 })
+  });
+  if (!res.ok){
+    const t = await res.text();
+    throw new Error(res.status + ' ' + t.slice(0, 160));
+  }
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content?.trim() || '(kosong)';
+}
+</script>
+</body>
+</html>
